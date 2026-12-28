@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GreenLog — ゴルフスコア記録（18H換算対応）</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --font-sans: "Inter", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Meiryo", system-ui, -apple-system, sans-serif;
+    }
+    body {
+      font-family: var(--font-sans);
+      background-color: #f4f7f5;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom golf score badges */
+    .score-eagle {
+      background: #fef3c7;
+      color: #b45309;
+      border: 2px solid #f59e0b;
+      box-shadow: inset 0 0 0 2px #fff;
+      border-radius: 9999px;
+    }
+    .score-birdie {
+      background: #fee2e2;
+      color: #dc2626;
+      border: 2px solid #ef4444;
+      border-radius: 9999px;
+    }
+    .score-par {
+      background: #ecfdf5;
+      color: #047857;
+      border: 1.5px solid #a7f3d0;
+      border-radius: 0.5rem;
+    }
+    .score-bogey {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 2px solid #3b82f6;
+      border-radius: 0.375rem;
+    }
+    .score-double {
+      background: #eef2ff;
+      color: #4338ca;
+      border: 2px solid #6366f1;
+      box-shadow: inset 0 0 0 2px #fff;
+      border-radius: 0.375rem;
+    }
+    .score-triple {
+      background: #f1f5f9;
+      color: #334155;
+      border: 2px solid #64748b;
+      border-radius: 0.375rem;
+    }
+    .score-empty {
+      background: #f8fafc;
+      color: #94a3b8;
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 0.5rem;
+    }
+    /* Hide number input arrows */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    .toast-enter {
+      animation: slideUp 0.22s ease-out forwards;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translate(-50%, 12px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="bg-emerald-950 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-emerald-600/30 border border-emerald-400/40 flex items-center justify-center shrink-0">
+          <i data-lucide="flag" class="w-4 h-4 text-emerald-300"></i>
+        </div>
+        <div class="truncate">
+          <span class="font-bold tracking-tight text-base sm:text-lg">GreenLog</span>
+          <span class="hidden sm:inline text-xs text-emerald-300/80 ml-2">18H換算対応スコアカード</span>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center bg-emerald-900/70 p-1 rounded-xl border border-emerald-800/80 shrink-0" aria-label="メインメニュー">
+        <button id="tab-record" data-tab="record" class="nav-tab px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow-sm">
+          <i data-lucide="clipboard-edit" class="w-3.5 h-3.5"></i>
+          <span>記録</span>
+        </button>
+        <button id="tab-history" data-tab="history" class="nav-tab px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-emerald-200 hover:text-white">
+          <i data-lucide="history" class="w-3.5 h-3.5"></i>
+          <span>履歴</span>
+          <span id="history-count-badge" class="ml-0.5 px-1.5 py-0.2 bg-emerald-800 text-emerald-200 rounded-full text-[11px] tabular-nums">0</span>
+        </button>
+        <button id="tab-analytics" data-tab="analytics" class="nav-tab px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-emerald-200 hover:text-white">
+          <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+          <span>分析</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- ==================== VIEW 1: RECORD ==================== -->
+    <section id="view-record" class="space-y-4">
+      <!-- Editing Banner (hidden by default) -->
+      <div id="editing-banner" class="hidden bg-amber-50 border border-amber-300 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-amber-900 text-sm font-medium">
+          <i data-lucide="pencil" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span id="editing-banner-text">保存済みラウンドを編集中</span>
+        </div>
+        <button id="btn-cancel-edit" class="text-xs font-semibold text-amber-800 hover:text-amber-950 underline shrink-0">
+          編集をキャンセル
+        </button>
+      </div>
+
+      <!-- Round Setup Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="map-pin" class="w-4 h-4 text-emerald-600"></i>
+            ラウンド設定
+          </h1>
+          <span id="round-mode-pill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+            ショートコース（18H換算表示）
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-4">
+            <label for="input-date" class="block text-xs font-semibold text-slate-600 mb-1">日付</label>
+            <input id="input-date" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+          </div>
+          <div class="sm:col-span-5">
+            <label for="input-course" class="block text-xs font-semibold text-slate-600 mb-1">コース名</label>
+            <input id="input-course" type="text" placeholder="例：〇〇ショートコース / 〇〇CC" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+          </div>
+          <div class="sm:col-span-3">
+            <label for="input-memo" class="block text-xs font-semibold text-slate-600 mb-1">メモ（任意）</label>
+            <input id="input-memo" type="text" placeholder="天候・同伴者など" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Hole Count & Course Type Presets -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          <div>
+            <span class="block text-xs font-semibold text-slate-600 mb-1.5">ホール数</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-holes="6" class="hole-preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all">6H</button>
+              <button type="button" data-holes="9" class="hole-preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all">9H</button>
+              <button type="button" data-holes="12" class="hole-preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all">12H</button>
+              <button type="button" data-holes="18" class="hole-preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all">18H</button>
+              <div class="flex items-center gap-1 ml-1">
+                <label for="input-custom-holes" class="text-xs text-slate-500">カスタム:</label>
+                <input id="input-custom-holes" type="number" min="1" max="18" value="9" class="w-14 rounded-lg border border-slate-300 px-2 py-1 text-xs text-center font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <span class="text-xs text-slate-500">H</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <span class="block text-xs font-semibold text-slate-600 mb-1.5">パー構成プリセット（一括設定）</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-par-preset="par3" class="par-preset-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 transition-all">
+                ショート（全Par3）
+              </button>
+              <button type="button" data-par-preset="mixed" class="par-preset-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 transition-all">
+                ショート（Par3・4混在）
+              </button>
+              <button type="button" data-par-preset="standard" class="par-preset-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 transition-all">
+                本コース標準
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Summary & 18-Hole Equivalent Card -->
+      <div class="bg-gradient-to-br from-emerald-900 via-emerald-900 to-teal-900 text-white rounded-2xl shadow-md p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">リアルタイム集計</span>
+            <span id="live-progress-badge" class="text-xs bg-emerald-800/80 text-emerald-100 px-2 py-0.5 rounded-full tabular-nums">0 / 9H 入力済</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-fill-par" class="text-xs px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-100 transition-colors">
+              未入力をParで埋める
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <!-- Actual Total -->
+          <div class="bg-white/10 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+            <div class="text-[11px] text-emerald-200 font-medium">実スコア合計</div>
+            <div class="mt-1 flex items-baseline gap-1.5">
+              <span id="live-actual-score" class="text-2xl sm:text-3xl font-extrabold tabular-nums">—</span>
+              <span id="live-actual-diff" class="text-xs font-bold px-1.5 py-0.5 rounded bg-white/15 tabular-nums">—</span>
+            </div>
+            <div id="live-actual-par" class="text-[11px] text-emerald-200/80 mt-0.5 tabular-nums">Par 27（9H）</div>
+          </div>
+
+          <!-- Putts -->
+          <div class="bg-white/10 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+            <div class="text-[11px] text-emerald-200 font-medium">パット合計</div>
+            <div class="mt-1 flex items-baseline gap-1.5">
+              <span id="live-putts" class="text-2xl sm:text-3xl font-extrabold tabular-nums">—</span>
+              <span class="text-xs text-emerald-200/80">パット</span>
+            </div>
+            <div id="live-putts-avg" class="text-[11px] text-emerald-200/80 mt-0.5 tabular-nums">平均 — / H</div>
+          </div>
+
+          <!-- 18H Equivalent (Proportional) -->
+          <div id="live-eq18-card" class="bg-amber-400/20 backdrop-blur-sm rounded-xl p-3 border border-amber-300/40">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-amber-200 font-semibold">18H換算スコア</span>
+              <span id="live-eq18-factor" class="text-[10px] bg-amber-400/25 text-amber-100 px-1.5 py-0.5 rounded tabular-nums">×2.0</span>
+            </div>
+            <div class="mt-1 flex items-baseline gap-1.5">
+              <span id="live-eq18-score" class="text-2xl sm:text-3xl font-extrabold text-amber-300 tabular-nums">—</span>
+              <span id="live-eq18-exact" class="text-[11px] text-amber-200/90 tabular-nums"></span>
+            </div>
+            <div id="live-eq18-sub" class="text-[11px] text-amber-100/90 mt-0.5 tabular-nums">換算Par 54（—）</div>
+          </div>
+
+          <!-- Par 72 Equivalent -->
+          <div id="live-par72-card" class="bg-sky-400/15 backdrop-blur-sm rounded-xl p-3 border border-sky-300/30">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-sky-200 font-semibold">Par72換算</span>
+              <span class="text-[10px] text-sky-200/80">72 + Par比換算</span>
+            </div>
+            <div class="mt-1 flex items-baseline gap-1.5">
+              <span id="live-par72-score" class="text-2xl sm:text-3xl font-extrabold text-sky-200 tabular-nums">—</span>
+              <span id="live-par72-diff" class="text-xs font-bold px-1.5 py-0.5 rounded bg-sky-400/20 text-sky-100 tabular-nums">—</span>
+            </div>
+            <div id="live-par72-sub" class="text-[11px] text-sky-200/80 mt-0.5">本コース(Par72)相当</div>
+          </div>
+        </div>
+
+        <p id="live-conversion-note" class="mt-3 text-[11px] text-emerald-200/85 leading-relaxed">
+          ※ 18ホール以外のコースでは、入力済みホール数に応じて「単純18H換算（打数×18÷ホール数）」と「Par72換算（72＋パー比×18÷ホール数）」を自動算出します。
+        </p>
+      </div>
+
+      <!-- Hole-by-Hole Scorecard Input -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="list-ordered" class="w-4 h-4 text-emerald-600"></i>
+            ホール別スコア入力
+          </h2>
+          <div class="flex items-center gap-2 text-[11px] text-slate-500">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>バーディ</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span>パー</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-blue-500 inline-block"></span>ボギー</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-indigo-500 inline-block"></span>ダボ</span>
+          </div>
+        </div>
+
+        <!-- Column Headers (Desktop) -->
+        <div class="hidden sm:grid sm:grid-cols-12 gap-2 px-5 py-2 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500">
+          <div class="col-span-2">ホール</div>
+          <div class="col-span-3 text-center">Par</div>
+          <div class="col-span-4 text-center">スコア（打数）</div>
+          <div class="col-span-2 text-center">パット</div>
+          <div class="col-span-1 text-right">Par比</div>
+        </div>
+
+        <div id="hole-rows-container" class="divide-y divide-slate-100">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Action Bar -->
+        <div class="px-4 sm:px-5 py-4 bg-slate-50/80 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+          <button type="button" id="btn-reset-form" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-sm font-medium transition-colors flex items-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            リセット
+          </button>
+          <button type="button" id="btn-save-round" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-bold shadow-sm transition-all flex items-center gap-2">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            <span id="btn-save-label">このラウンドを保存</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: HISTORY ==================== -->
+    <section id="view-history" class="hidden space-y-4">
+      <!-- KPI Summary Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+          <div class="text-xs text-slate-500 font-medium">記録ラウンド数</div>
+          <div id="stat-total-rounds" class="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">0</div>
+          <div id="stat-rounds-breakdown" class="text-[11px] text-slate-500 mt-0.5">18H: 0 / ショート: 0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+          <div class="text-xs text-slate-500 font-medium">平均（18H換算）</div>
+          <div id="stat-avg-eq18" class="text-2xl font-extrabold text-emerald-700 mt-1 tabular-nums">—</div>
+          <div id="stat-avg-par72" class="text-[11px] text-slate-500 mt-0.5 tabular-nums">Par72換算: —</div>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+          <div class="text-xs text-slate-500 font-medium">ベスト（18H換算）</div>
+          <div id="stat-best-eq18" class="text-2xl font-extrabold text-amber-600 mt-1 tabular-nums">—</div>
+          <div id="stat-best-par72" class="text-[11px] text-slate-500 mt-0.5 tabular-nums">Par72換算: —</div>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+          <div class="text-xs text-slate-500 font-medium">平均パット（18H換算）</div>
+          <div id="stat-avg-putts" class="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">—</div>
+          <div id="stat-putts-per-hole" class="text-[11px] text-slate-500 mt-0.5 tabular-nums">— / ホール</div>
+        </div>
+      </div>
+
+      <!-- Filter & Data Controls -->
+      <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl bg-slate-100 p-1">
+            <button type="button" data-filter="all" class="history-filter-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm">すべて</button>
+            <button type="button" data-filter="short" class="history-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">ショート (18H以外)</button>
+            <button type="button" data-filter="full" class="history-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">18H本コース</button>
+          </div>
+          <div class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+            <input id="history-search" type="text" placeholder="コース名で検索..." class="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 w-44 sm:w-52" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" id="btn-export-csv" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            CSV出力
+          </button>
+          <button type="button" id="btn-export-json" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1">
+            <i data-lucide="file-json" class="w-3.5 h-3.5"></i>
+            バックアップ
+          </button>
+          <label class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1 cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            読込
+            <input id="input-import-json" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- History List Container -->
+      <div id="history-list" class="space-y-3">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: ANALYTICS ==================== -->
+    <section id="view-analytics" class="hidden space-y-4">
+      <div id="analytics-empty" class="hidden bg-white rounded-2xl border border-slate-200/80 p-8 text-center space-y-3">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+          <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+        </div>
+        <h3 class="font-bold text-slate-900">まだ分析するラウンド記録がありません</h3>
+        <p class="text-sm text-slate-500 max-w-md mx-auto">スコアを記録すると、18H換算での推移グラフやバーディ・パー率の分析が表示されます。</p>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button type="button" id="btn-analytics-goto-record" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+            スコアを記録する
+          </button>
+          <button type="button" id="btn-analytics-load-sample" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold">
+            サンプルデータ(4ラウンド)を試す
+          </button>
+        </div>
+      </div>
+
+      <div id="analytics-content" class="space-y-4">
+        <!-- Trend Chart Card -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">18H換算スコア推移</h2>
+              <p class="text-xs text-slate-500">9H・12Hなどのショートコースも18H基準で比較</p>
+            </div>
+            <div class="inline-flex rounded-xl bg-slate-100 p-1">
+              <button type="button" data-chart-mode="par72" class="chart-mode-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm">
+                Par72換算
+              </button>
+              <button type="button" data-chart-mode="proportional" class="chart-mode-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">
+                単純18H換算
+              </button>
+            </div>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="score-trend-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Distribution & Breakdown -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">ホール別スコア分布</h3>
+            <div id="distribution-bars" class="space-y-2.5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">ホール数タイプ別サマリー</h3>
+            <div id="course-type-summary" class="space-y-2.5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 id="modal-title" class="font-bold text-slate-900">ラウンドを削除しますか？</h3>
+          <p id="modal-desc" class="text-xs text-slate-600 mt-1">この操作は取り消せません。</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" id="modal-cancel" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">キャンセル</button>
+        <button type="button" id="modal-confirm" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-semibold text-white">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 toast-enter">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toast-message">保存しました</span>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'greenlog_golf_rounds_v1';
+
+      // Standard Par patterns
+      const STANDARD_18_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
+      const MIXED_SHORT_PARS = [3, 4, 3, 3, 4, 3, 3, 4, 3, 3, 4, 3, 3, 4, 3, 3, 4, 3];
+
+      // App State
+      const state = {
+        activeTab: 'record',
+        rounds: [],
+        editingRoundId: null,
+        historyFilter: 'all',
+        historySearch: '',
+        expandedRoundIds: new Set(),
+        chartMode: 'par72',
+        pendingDeleteId: null,
+        form: {
+          date: getTodayISO(),
+          courseName: '',
+          memo: '',
+          holeCount: 9,
+          parPreset: 'par3',
+          holes: []
+        }
+      };
+
+      let trendChartInstance = null;
+      let toastTimer = null;
+
+      // ==================== UTILITIES ====================
+      function getTodayISO() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function generateId() {
+        return 'r_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function loadRoundsFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveRoundsToStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.rounds));
+        } catch (e) {
+          // Storage blocked or quota exceeded; in-memory state still works
+        }
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        const text = document.getElementById('toast-message');
+        text.textContent = msg;
+        toast.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add('hidden');
+        }, 2600);
+      }
+
+      function formatDiff(diff) {
+        if (diff === null || diff === undefined || Number.isNaN(diff)) return '—';
+        const rounded = Math.round(diff * 10) / 10;
+        if (rounded === 0) return 'E';
+        return rounded > 0 ? `+${rounded}` : `${rounded}`;
+      }
+
+      function getDefaultPar(index, preset) {
+        if (preset === 'par3') return 3;
+        if (preset === 'mixed') return MIXED_SHORT_PARS[index % MIXED_SHORT_PARS.length];
+        return STANDARD_18_PARS[index % STANDARD_18_PARS.length];
+      }
+
+      function buildHolesArray(count, preset, existingHoles) {
+        const holes = [];
+        for (let i = 0; i < count; i++) {
+          if (existingHoles && existingHoles[i]) {
+            holes.push({
+              hole: i + 1,
+              par: existingHoles[i].par,
+              score: existingHoles[i].score,
+              putts: existingHoles[i].putts
+            });
+          } else {
+            holes.push({
+              hole: i + 1,
+              par: getDefaultPar(i, preset),
+              score: null,
+              putts: 2
+            });
+          }
+        }
+        return holes;
+      }
+
+      // ==================== CORE 18-HOLE CONVERSION MATH ====================
+      function computeRoundMetrics(holes) {
+        const totalHoles = holes.length;
+        const totalParAll = holes.reduce((acc, h) => acc + (Number(h.par) || 3), 0);
+        const completed = holes.filter(h => typeof h.score === 'number' && h.score > 0);
+        const completedCount = completed.length;
+
+        if (completedCount === 0) {
+          return {
+            totalHoles,
+            completedCount: 0,
+            totalParAll,
+            completedPar: 0,
+            actualScore: null,
+            actualDiff: null,
+            totalPutts: null,
+            avgPuttsPerHole: null,
+            puttsEq18: null,
+            isConverted: totalHoles !== 18,
+            factor: totalHoles > 0 ? 18 / totalHoles : 1,
+            eq18Exact: null,
+            eq18Rounded: null,
+            eq18ParExact: totalHoles > 0 ? Math.round((totalParAll * 18 / totalHoles) * 10) / 10 : 72,
+            eq18DiffExact: null,
+            par72Exact: null,
+            par72Rounded: null,
+            par72DiffExact: null
+          };
+        }
+
+        const actualScore = completed.reduce((acc, h) => acc + h.score, 0);
+        const completedPar = completed.reduce((acc, h) => acc + h.par, 0);
+        const actualDiff = actualScore - completedPar;
+        const totalPutts = completed.reduce((acc, h) => acc + (typeof h.putts === 'number' ? h.putts : 0), 0);
+        const avgPuttsPerHole = totalPutts / completedCount;
+
+        // Conversion factor based on completed holes so mid-round & short-course pace is always accurate
+        const factor = 18 / completedCount;
+        const eq18Exact = Math.round(actualScore * factor * 10) / 10;
+        const eq18Rounded = Math.round(actualScore * factor);
+        const eq18ParExact = Math.round(completedPar * factor * 10) / 10;
+        const eq18DiffExact = Math.round(actualDiff * factor * 10) / 10;
+        const par72Exact = Math.round((72 + actualDiff * factor) * 10) / 10;
+        const par72Rounded = Math.round(72 + actualDiff * factor);
+        const puttsEq18 = Math.round(totalPutts * factor * 10) / 10;
+
+        return {
+          totalHoles,
+          completedCount,
+          totalParAll,
+          completedPar,
+          actualScore,
+          actualDiff,
+          totalPutts,
+          avgPuttsPerHole,
+          puttsEq18,
+          isConverted: completedCount !== 18,
+          factor,
+          eq18Exact,
+          eq18Rounded,
+          eq18ParExact,
+          eq18DiffExact,
+          par72Exact,
+          par72Rounded,
+          par72DiffExact: eq18DiffExact
+        };
+      }
+
+      function getScoreBadgeClass(score, par) {
+        if (score === null || score === undefined) return 'score-empty';
+        const diff = score - par;
+        if (diff <= -2) return 'score-eagle';
+        if (diff === -1) return 'score-birdie';
+        if (diff === 0) return 'score-par';
+        if (diff === 1) return 'score-bogey';
+        if (diff === 2) return 'score-double';
+        return 'score-triple';
+      }
+
+      function getDiffTextClass(diff) {
+        if (diff === null || diff === undefined) return 'text-slate-400';
+        if (diff < 0) return 'text-red-600 font-bold';
+        if (diff === 0) return 'text-emerald-600 font-bold';
+        if (diff === 1) return 'text-blue-600 font-semibold';
+        return 'text-slate-700 font-semibold';
+      }
+
+      // ==================== RENDERING: RECORD VIEW ====================
+      function renderFormHeader() {
+        document.getElementById('input-date').value = state.form.date;
+        document.getElementById('input-course').value = state.form.courseName;
+        document.getElementById('input-memo').value = state.form.memo;
+        document.getElementById('input-custom-holes').value = state.form.holeCount;
+
+        const isShort = state.form.holeCount !== 18;
+        const pill = document.getElementById('round-mode-pill');
+        if (isShort) {
+          pill.textContent = `${state.form.holeCount}H（18H換算を自動表示）`;
+          pill.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+        } else {
+          pill.textContent = '18H 本コース';
+          pill.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+        }
+
+        // Hole preset buttons
+        document.querySelectorAll('.hole-preset-btn').forEach(btn => {
+          const val = Number(btn.dataset.holes);
+          if (val === state.form.holeCount) {
+            btn.className = 'hole-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold border border-emerald-600 bg-emerald-600 text-white shadow-sm transition-all';
+          } else {
+            btn.className = 'hole-preset-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all';
+          }
+        });
+
+        // Editing banner
+        const banner = document.getElementById('editing-banner');
+        const saveLabel = document.getElementById('btn-save-label');
+        if (state.editingRoundId) {
+          banner.classList.remove('hidden');
+          document.getElementById('editing-banner-text').textContent = `「${state.form.courseName || '無題コース'}」(${state.form.date}) を編集中`;
+          saveLabel.textContent = '変更を更新する';
+        } else {
+          banner.classList.add('hidden');
+          saveLabel.textContent = 'このラウンドを保存';
+        }
+      }
+
+      function renderLiveSummary() {
+        const m = computeRoundMetrics(state.form.holes);
+        document.getElementById('live-progress-badge').textContent = `${m.completedCount} / ${m.totalHoles}H 入力済`;
+
+        const actualScoreEl = document.getElementById('live-actual-score');
+        const actualDiffEl = document.getElementById('live-actual-diff');
+        const actualParEl = document.getElementById('live-actual-par');
+        const puttsEl = document.getElementById('live-putts');
+        const puttsAvgEl = document.getElementById('live-putts-avg');
+
+        const eq18FactorEl = document.getElementById('live-eq18-factor');
+        const eq18ScoreEl = document.getElementById('live-eq18-score');
+        const eq18ExactEl = document.getElementById('live-eq18-exact');
+        const eq18SubEl = document.getElementById('live-eq18-sub');
+
+        const par72ScoreEl = document.getElementById('live-par72-score');
+        const par72DiffEl = document.getElementById('live-par72-diff');
+        const par72SubEl = document.getElementById('live-par72-sub');
+
+        const eq18Card = document.getElementById('live-eq18-card');
+        const par72Card = document.getElementById('live-par72-card');
+
+        if (m.completedCount === 0) {
+          actualScoreEl.textContent = '—';
+          actualDiffEl.textContent = '—';
+          actualParEl.textContent = `Par ${m.totalParAll}（${m.totalHoles}H）`;
+          puttsEl.textContent = '—';
+          puttsAvgEl.textContent = '平均 — / H';
+
+          const factor = Math.round((18 / m.totalHoles) * 100) / 100;
+          eq18FactorEl.textContent = m.totalHoles === 18 ? '18H実測' : `×${factor}`;
+          eq18ScoreEl.textContent = '—';
+          eq18ExactEl.textContent = '';
+          eq18SubEl.textContent = `換算Par ${m.eq18ParExact}`;
+
+          par72ScoreEl.textContent = '—';
+          par72DiffEl.textContent = '—';
+          par72SubEl.textContent = '本コース(Par72)相当';
+        } else {
+          actualScoreEl.textContent = m.actualScore;
+          actualDiffEl.textContent = formatDiff(m.actualDiff);
+          actualParEl.textContent = m.completedCount === m.totalHoles
+            ? `Par ${m.completedPar}（${m.totalHoles}H）`
+            : `入力済Par ${m.completedPar}（${m.completedCount}H時点）`;
+
+          puttsEl.textContent = m.totalPutts;
+          puttsAvgEl.textContent = `平均 ${m.avgPuttsPerHole.toFixed(2)} / H`;
+
+          const factorDisplay = Math.round(m.factor * 100) / 100;
+          eq18FactorEl.textContent = m.isConverted ? `×${factorDisplay}` : '18H実測';
+          eq18ScoreEl.textContent = m.eq18Rounded;
+          eq18ExactEl.textContent = (m.isConverted && m.eq18Exact !== m.eq18Rounded) ? `(${m.eq18Exact.toFixed(1)})` : '';
+          eq18SubEl.textContent = `換算Par ${m.eq18ParExact}（${formatDiff(m.eq18DiffExact)}）`;
+
+          par72ScoreEl.textContent = m.par72Rounded;
+          par72DiffEl.textContent = formatDiff(m.par72DiffExact);
+          par72SubEl.textContent = m.eq18ParExact === 72
+            ? '標準Par72と一致'
+            : `72 ${m.par72DiffExact >= 0 ? '+' : ''}${m.par72DiffExact} 換算`;
+        }
+
+        // Visual emphasis when short course vs 18H
+        if (m.totalHoles !== 18) {
+          eq18Card.classList.remove('opacity-70');
+          par72Card.classList.remove('opacity-70');
+        } else {
+          eq18Card.classList.add('opacity-70');
+          par72Card.classList.add('opacity-70');
+        }
+      }
+
+      function renderHoleRows() {
+        const container = document.getElementById('hole-rows-container');
+        container.innerHTML = state.form.holes.map((h, idx) => {
+          const hasScore = typeof h.score === 'number' && h.score > 0;
+          const diff = hasScore ? h.score - h.par : null;
+          const badgeClass = getScoreBadgeClass(h.score, h.par);
+          const diffClass = getDiffTextClass(diff);
+
+          return `
+            <div class="px-3.5 sm:px-5 py-3 grid grid-cols-12 items-center gap-y-2 gap-x-2 hover:bg-slate-50/70 transition-colors" data-hole-index="${idx}">
+              <!-- Hole Number -->
+              <div class="col-span-4 sm:col-span-2 flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-800 font-bold text-xs flex items-center justify-center tabular-nums border border-emerald-200/70">
+                  ${h.hole}
+                </span>
+                <span class="text-xs font-semibold text-slate-500">Hole ${h.hole}</span>
+              </div>
+
+              <!-- Par Toggle -->
+              <div class="col-span-8 sm:col-span-3 flex items-center justify-end sm:justify-center gap-1">
+                <span class="sm:hidden text-[11px] text-slate-400 mr-1">Par</span>
+                ${[3, 4, 5].map(p => `
+                  <button type="button" data-action="set-par" data-idx="${idx}" data-par="${p}"
+                    class="w-8 h-7 rounded-lg text-xs font-bold transition-all ${h.par === p
+                      ? 'bg-emerald-700 text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                    ${p}
+                  </button>
+                `).join('')}
+              </div>
+
+              <!-- Score Stepper -->
+              <div class="col-span-7 sm:col-span-4 flex items-center justify-start sm:justify-center gap-2">
+                <span class="sm:hidden text-[11px] text-slate-400 w-9">打数</span>
+                <button type="button" data-action="dec-score" data-idx="${idx}" aria-label="スコアを1減らす"
+                  class="w-9 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 active:scale-95 flex items-center justify-center text-slate-700 font-bold text-base transition-all">
+                  −
+                </button>
+                <button type="button" data-action="tap-score" data-idx="${idx}" title="タップしてParを入力"
+                  class="w-11 h-9 flex items-center justify-center font-extrabold text-base tabular-nums transition-all ${badgeClass}">
+                  ${hasScore ? h.score : '—'}
+                </button>
+                <button type="button" data-action="inc-score" data-idx="${idx}" aria-label="スコアを1増やす"
+                  class="w-9 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 active:scale-95 flex items-center justify-center text-slate-700 font-bold text-base transition-all">
+                  ＋
+                </button>
+              </div>
+
+              <!-- Putts Stepper -->
+              <div class="col-span-4 sm:col-span-2 flex items-center justify-end sm:justify-center gap-1.5">
+                <span class="sm:hidden text-[11px] text-slate-400">P</span>
+                <button type="button" data-action="dec-putts" data-idx="${idx}" aria-label="パットを1減らす"
+                  class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs flex items-center justify-center">
+                  −
+                </button>
+                <span class="w-5 text-center text-xs font-bold text-slate-700 tabular-nums">${h.putts}</span>
+                <button type="button" data-action="inc-putts" data-idx="${idx}" aria-label="パットを1増やす"
+                  class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs flex items-center justify-center">
+                  ＋
+                </button>
+              </div>
+
+              <!-- Diff -->
+              <div class="col-span-1 text-right text-xs tabular-nums ${diffClass}">
+                ${hasScore ? formatDiff(diff) : '—'}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ==================== RENDERING: HISTORY VIEW ====================
+      function getFilteredRounds() {
+        const q = state.historySearch.trim().toLowerCase();
+        return state.rounds
+          .filter(r => {
+            if (state.historyFilter === 'short' && r.holeCount === 18) return false;
+            if (state.historyFilter === 'full' && r.holeCount !== 18) return false;
+            if (q && !(r.courseName || '').toLowerCase().includes(q) && !(r.memo || '').toLowerCase().includes(q)) {
+              return false;
+            }
+            return true;
+          })
+          .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+      }
+
+      function renderHistoryStats(rounds) {
+        document.getElementById('history-count-badge').textContent = state.rounds.length;
+
+        const fullCount = rounds.filter(r => r.holeCount === 18).length;
+        const shortCount = rounds.length - fullCount;
+
+        document.getElementById('stat-total-rounds').textContent = rounds.length;
+        document.getElementById('stat-rounds-breakdown').textContent = `18H: ${fullCount} / ショート: ${shortCount}`;
+
+        if (rounds.length === 0) {
+          document.getElementById('stat-avg-eq18').textContent = '—';
+          document.getElementById('stat-avg-par72').textContent = 'Par72換算: —';
+          document.getElementById('stat-best-eq18').textContent = '—';
+          document.getElementById('stat-best-par72').textContent = 'Par72換算: —';
+          document.getElementById('stat-avg-putts').textContent = '—';
+          document.getElementById('stat-putts-per-hole').textContent = '— / ホール';
+          return;
+        }
+
+        const metricsList = rounds.map(r => computeRoundMetrics(r.holes)).filter(m => m.completedCount > 0);
+        if (metricsList.length === 0) return;
+
+        const avgEq18 = metricsList.reduce((s, m) => s + m.eq18Exact, 0) / metricsList.length;
+        const avgPar72 = metricsList.reduce((s, m) => s + m.par72Exact, 0) / metricsList.length;
+        const bestEq18 = Math.min(...metricsList.map(m => m.eq18Rounded));
+        const bestPar72 = Math.min(...metricsList.map(m => m.par72Rounded));
+        const avgPutts18 = metricsList.reduce((s, m) => s + m.puttsEq18, 0) / metricsList.length;
+        const avgPuttsHole = metricsList.reduce((s, m) => s + m.avgPuttsPerHole, 0) / metricsList.length;
+
+        document.getElementById('stat-avg-eq18').textContent = avgEq18.toFixed(1);
+        document.getElementById('stat-avg-par72').textContent = `Par72換算: ${avgPar72.toFixed(1)}`;
+        document.getElementById('stat-best-eq18').textContent = bestEq18;
+        document.getElementById('stat-best-par72').textContent = `Par72換算: ${bestPar72}`;
+        document.getElementById('stat-avg-putts').textContent = avgPutts18.toFixed(1);
+        document.getElementById('stat-putts-per-hole').textContent = `${avgPuttsHole.toFixed(2)} / ホール`;
+      }
+
+      function renderHistoryList() {
+        const filtered = getFilteredRounds();
+        renderHistoryStats(filtered);
+
+        const listEl = document.getElementById('history-list');
+        if (state.rounds.length === 0) {
+          listEl.innerHTML = `
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center space-y-3">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                <i data-lucide="flag" class="w-6 h-6"></i>
+              </div>
+              <h3 class="font-bold text-slate-900">まだラウンド履歴がありません</h3>
+              <p class="text-sm text-slate-500 max-w-md mx-auto">
+                「記録」タブからスコアを保存するか、サンプルデータを読み込んで9H・12H・18Hの換算表示を試せます。
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button type="button" data-action="goto-record" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+                  スコアを記録する
+                </button>
+                <button type="button" data-action="load-sample" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold">
+                  サンプルデータ(4ラウンド)を読み込む
+                </button>
+              </div>
+            </div>
+          `;
+          lucide.createIcons();
+          return;
+        }
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = `
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-sm text-slate-500">
+              条件に一致するラウンドがありません。
+            </div>
+          `;
+          return;
+        }
+
+        listEl.innerHTML = filtered.map(r => {
+          const m = computeRoundMetrics(r.holes);
+          const isShort = r.holeCount !== 18;
+          const isExpanded = state.expandedRoundIds.has(r.id);
+
+          const holesTableHtml = isExpanded ? `
+            <div class="mt-3 pt-3 border-t border-slate-100">
+              <div class="overflow-x-auto">
+                <table class="w-full text-center text-xs tabular-nums border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 text-slate-500">
+                      <th class="py-1.5 px-2 text-left font-semibold rounded-l-lg">Hole</th>
+                      ${r.holes.map(h => `<th class="py-1.5 px-1.5 font-semibold">${h.hole}</th>`).join('')}
+                      <th class="py-1.5 px-2 font-bold bg-slate-100 text-slate-700 rounded-r-lg">計</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="border-b border-slate-100 text-slate-500">
+                      <td class="py-1.5 px-2 text-left font-medium">Par</td>
+                      ${r.holes.map(h => `<td class="py-1.5 px-1.5">${h.par}</td>`).join('')}
+                      <td class="py-1.5 px-2 font-bold bg-slate-50 text-slate-700">${m.completedPar}</td>
+                    </tr>
+                    <tr class="border-b border-slate-100">
+                      <td class="py-1.5 px-2 text-left font-semibold text-slate-800">打数</td>
+                      ${r.holes.map(h => {
+                        const cls = getScoreBadgeClass(h.score, h.par);
+                        return `<td class="py-1.5 px-1"><span class="inline-flex items-center justify-center w-6 h-6 text-xs font-bold ${cls}">${h.score ?? '—'}</span></td>`;
+                      }).join('')}
+                      <td class="py-1.5 px-2 font-extrabold bg-slate-50 text-slate-900">${m.actualScore ?? '—'}</td>
+                    </tr>
+                    <tr class="text-slate-500">
+                      <td class="py-1.5 px-2 text-left font-medium">パット</td>
+                      ${r.holes.map(h => `<td class="py-1.5 px-1.5">${h.putts ?? '—'}</td>`).join('')}
+                      <td class="py-1.5 px-2 font-bold bg-slate-50 text-slate-700">${m.totalPutts ?? '—'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              ${isShort ? `
+                <div class="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 text-amber-900">
+                  <span class="font-bold">18H換算詳細:</span>
+                  <span>単純18H換算 <strong>${m.eq18Rounded}</strong> (${m.eq18Exact.toFixed(1)} / 換算Par ${m.eq18ParExact})</span>
+                  <span class="text-amber-400">|</span>
+                  <span>Par72換算 <strong>${m.par72Rounded}</strong> (${formatDiff(m.par72DiffExact)})</span>
+                  <span class="text-amber-400">|</span>
+                  <span>18H換算パット <strong>${m.puttsEq18.toFixed(1)}</strong></span>
+                </div>
+              ` : ''}
+              ${r.memo ? `<p class="mt-2 text-xs text-slate-500">メモ: ${escapeHtml(r.memo)}</p>` : ''}
+              <div class="mt-3 flex items-center justify-end gap-2">
+                <button type="button" data-action="edit-round" data-id="${r.id}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>編集
+                </button>
+                <button type="button" data-action="delete-round" data-id="${r.id}" class="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 flex items-center gap-1">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>削除
+                </button>
+              </div>
+            </div>
+          ` : '';
+
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 transition-all hover:border-emerald-300/80">
+              <div class="flex flex-wrap items-center justify-between gap-3 cursor-pointer" data-action="toggle-expand" data-id="${r.id}">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-semibold text-slate-400 tabular-nums">${escapeHtml(r.date)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isShort ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                      ${r.holeCount}H
+                    </span>
+                    <span class="text-[11px] text-slate-500">Par ${m.completedPar}</span>
+                  </div>
+                  <h3 class="font-bold text-slate-900 text-sm sm:text-base mt-0.5 truncate">${escapeHtml(r.courseName || '名称未設定コース')}</h3>
+                </div>
+
+                <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                  <!-- Actual Score -->
+                  <div class="text-right">
+                    <div class="text-[10px] text-slate-400 font-medium">実スコア</div>
+                    <div class="flex items-baseline justify-end gap-1">
+                      <span class="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">${m.actualScore ?? '—'}</span>
+                      <span class="text-xs tabular-nums ${getDiffTextClass(m.actualDiff)}">(${formatDiff(m.actualDiff)})</span>
+                    </div>
+                  </div>
+
+                  <!-- 18H Equivalent Pill (only for non-18H rounds) -->
+                  ${isShort ? `
+                    <div class="bg-amber-50 border border-amber-300/80 rounded-xl px-2.5 py-1.5 text-right">
+                      <div class="text-[10px] font-bold text-amber-800">18H換算</div>
+                      <div class="text-lg sm:text-xl font-extrabold text-amber-700 leading-tight tabular-nums">${m.eq18Rounded}</div>
+                      ${m.eq18ParExact !== 72 ? `<div class="text-[10px] font-semibold text-sky-700 tabular-nums">Par72: ${m.par72Rounded}</div>` : ''}
+                    </div>
+                  ` : ''}
+
+                  <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
+                </div>
+              </div>
+              ${holesTableHtml}
+            </div>
+          `;
+        }).join('');
+
+        lucide.createIcons();
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // ==================== RENDERING: ANALYTICS VIEW ====================
+      function renderAnalytics() {
+        const emptyEl = document.getElementById('analytics-empty');
+        const contentEl = document.getElementById('analytics-content');
+
+        if (state.rounds.length === 0) {
+          emptyEl.classList.remove('hidden');
+          contentEl.classList.add('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+
+        // Sort chronologically for chart
+        const sorted = [...state.rounds].sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.createdAt || 0) - (b.createdAt || 0));
+
+        // Update chart mode buttons
+        document.querySelectorAll('.chart-mode-btn').forEach(btn => {
+          const active = btn.dataset.chartMode === state.chartMode;
+          btn.className = active
+            ? 'chart-mode-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm'
+            : 'chart-mode-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900';
+        });
+
+        const labels = sorted.map(r => `${r.date.slice(5)} (${r.holeCount}H)`);
+        const values = sorted.map(r => {
+          const m = computeRoundMetrics(r.holes);
+          return state.chartMode === 'par72' ? m.par72Exact : m.eq18Exact;
+        });
+        const pointColors = sorted.map(r => r.holeCount === 18 ? '#059669' : '#d97706');
+
+        const ctx = document.getElementById('score-trend-chart').getContext('2d');
+        if (trendChartInstance) {
+          trendChartInstance.destroy();
+        }
+        trendChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [{
+              label: state.chartMode === 'par72' ? 'Par72換算スコア' : '単純18H換算スコア',
+              data: values,
+              borderColor: '#059669',
+              backgroundColor: 'rgba(5, 150, 105, 0.08)',
+              fill: true,
+              tension: 0.25,
+              pointRadius: 6,
+              pointHoverRadius: 8,
+              pointBackgroundColor: pointColors,
+              pointBorderColor: '#ffffff',
+              pointBorderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  title: (items) => {
+                    const r = sorted[items[0].dataIndex];
+                    return `${r.date} ${r.courseName || '名称未設定'} (${r.holeCount}H)`;
+                  },
+                  label: (item) => {
+                    const r = sorted[item.dataIndex];
+                    const m = computeRoundMetrics(r.holes);
+                    const lines = [`実スコア: ${m.actualScore} (Par ${m.completedPar}, ${formatDiff(m.actualDiff)})`];
+                    if (r.holeCount !== 18) {
+                      lines.push(`単純18H換算: ${m.eq18Rounded} (${m.eq18Exact.toFixed(1)})`);
+                      lines.push(`Par72換算: ${m.par72Rounded} (${m.par72Exact.toFixed(1)})`);
+                    }
+                    return lines;
+                  }
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: false,
+                grid: { color: '#f1f5f9' },
+                ticks: { font: { size: 11 } }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { font: { size: 11 } }
+              }
+            }
+          }
+        });
+
+        // Hole-level distribution
+        const dist = { eagle: 0, birdie: 0, par: 0, bogey: 0, double: 0, triple: 0 };
+        let totalHolesPlayed = 0;
+        sorted.forEach(r => {
+          r.holes.forEach(h => {
+            if (typeof h.score !== 'number' || h.score <= 0) return;
+            totalHolesPlayed++;
+            const d = h.score - h.par;
+            if (d <= -2) dist.eagle++;
+            else if (d === -1) dist.birdie++;
+            else if (d === 0) dist.par++;
+            else if (d === 1) dist.bogey++;
+            else if (d === 2) dist.double++;
+            else dist.triple++;
+          });
+        });
+
+        const distItems = [
+          { label: 'イーグル以下', count: dist.eagle, color: 'bg-amber-500' },
+          { label: 'バーディ', count: dist.birdie, color: 'bg-red-500' },
+          { label: 'パー', count: dist.par, color: 'bg-emerald-500' },
+          { label: 'ボギー', count: dist.bogey, color: 'bg-blue-500' },
+          { label: 'ダブルボギー', count: dist.double, color: 'bg-indigo-500' },
+          { label: 'トリプル以上', count: dist.triple, color: 'bg-slate-500' }
+        ];
+
+        document.getElementById('distribution-bars').innerHTML = distItems.map(item => {
+          const pct = totalHolesPlayed > 0 ? Math.round((item.count / totalHolesPlayed) * 1000) / 10 : 0;
+          return `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-slate-700">${item.label}</span>
+                <span class="text-slate-500 tabular-nums">${item.count}H (${pct.toFixed(1)}%)</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full ${item.color} rounded-full transition-all" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Course type summary grouped by holeCount
+        const byHoles = {};
+        sorted.forEach(r => {
+          const key = r.holeCount;
+          if (!byHoles[key]) byHoles[key] = [];
+          byHoles[key].push(computeRoundMetrics(r.holes));
+        });
+
+        const keys = Object.keys(byHoles).map(Number).sort((a, b) => a - b);
+        document.getElementById('course-type-summary').innerHTML = keys.map(hc => {
+          const arr = byHoles[hc];
+          const avgActual = arr.reduce((s, m) => s + m.actualScore, 0) / arr.length;
+          const avgEq18 = arr.reduce((s, m) => s + m.eq18Exact, 0) / arr.length;
+          const avgPar72 = arr.reduce((s, m) => s + m.par72Exact, 0) / arr.length;
+          const isShort = hc !== 18;
+          return `
+            <div class="p-3 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isShort ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${hc}ホール</span>
+                  <span class="text-xs text-slate-500 tabular-nums">${arr.length}ラウンド</span>
+                </div>
+                <div class="text-xs text-slate-600 mt-1 tabular-nums">平均実スコア: <strong>${avgActual.toFixed(1)}</strong></div>
+              </div>
+              <div class="text-right tabular-nums">
+                <div class="text-[11px] text-slate-500">平均18H換算</div>
+                <div class="text-base font-extrabold text-emerald-700">${avgEq18.toFixed(1)}</div>
+                ${isShort ? `<div class="text-[11px] text-sky-700">Par72換算: ${avgPar72.toFixed(1)}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ==================== TAB & VIEW SWITCHING ====================
+      function switchTab(tab) {
+        state.activeTab = tab;
+        ['record', 'history', 'analytics'].forEach(t => {
+          const view = document.getElementById(`view-${t}`);
+          const btn = document.getElementById(`tab-${t}`);
+          if (t === tab) {
+            view.classList.remove('hidden');
+            btn.className = 'nav-tab px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow-sm';
+          } else {
+            view.classList.add('hidden');
+            btn.className = 'nav-tab px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-emerald-200 hover:text-white';
+          }
+        });
+
+        if (tab === 'history') renderHistoryList();
+        if (tab === 'analytics') renderAnalytics();
+      }
+
+      // ==================== ACTIONS ====================
+      function setHoleCount(count) {
+        const clamped = Math.max(1, Math.min(18, Number(count) || 9));
+        state.form.holeCount = clamped;
+        // Pick sensible default par preset when switching between 18H and short courses if all scores are empty
+        const hasAnyScore = state.form.holes.some(h => h.score !== null);
+        if (!hasAnyScore) {
+          state.form.parPreset = clamped === 18 ? 'standard' : 'par3';
+          state.form.holes = buildHolesArray(clamped, state.form.parPreset, null);
+        } else {
+          state.form.holes = buildHolesArray(clamped, state.form.parPreset, state.form.holes);
+        }
+        renderFormHeader();
+        renderHoleRows();
+        renderLiveSummary();
+      }
+
+      function applyParPreset(preset) {
+        state.form.parPreset = preset;
+        state.form.holes.forEach((h, idx) => {
+          h.par = getDefaultPar(idx, preset);
+        });
+        renderHoleRows();
+        renderLiveSummary();
+        showToast(preset === 'par3' ? '全ホールをPar3に設定しました' : preset === 'mixed' ? 'Par3・4混在に設定しました' : '本コース標準Parに設定しました');
+      }
+
+      function resetForm() {
+        state.editingRoundId = null;
+        state.form = {
+          date: getTodayISO(),
+          courseName: '',
+          memo: '',
+          holeCount: state.form.holeCount,
+          parPreset: state.form.holeCount === 18 ? 'standard' : 'par3',
+          holes: buildHolesArray(state.form.holeCount, state.form.holeCount === 18 ? 'standard' : 'par3', null)
+        };
+        renderFormHeader();
+        renderHoleRows();
+        renderLiveSummary();
+      }
+
+      function saveCurrentRound() {
+        const completed = state.form.holes.filter(h => typeof h.score === 'number' && h.score > 0);
+        if (completed.length === 0) {
+          showToast('少なくとも1ホールのスコアを入力してください');
+          return;
+        }
+        const incompleteCount = state.form.holes.length - completed.length;
+        // Fill any remaining unentered holes with Par? No, better warn or save only entered holes?
+        // Actually if partial, let's ask via filling or saving cleanly:
+        if (incompleteCount > 0) {
+          showToast(`未入力のホールが${incompleteCount}つあります（全ホール入力または「未入力をParで埋める」をご利用ください）`);
+          return;
+        }
+
+        const record = {
+          id: state.editingRoundId || generateId(),
+          date: state.form.date || getTodayISO(),
+          courseName: state.form.courseName.trim() || `${state.form.holeCount}Hラウンド`,
+          memo: state.form.memo.trim(),
+          holeCount: state.form.holeCount,
+          holes: state.form.holes.map(h => ({ ...h })),
+          createdAt: Date.now()
+        };
+
+        if (state.editingRoundId) {
+          const idx = state.rounds.findIndex(r => r.id === state.editingRoundId);
+          if (idx >= 0) {
+            record.createdAt = state.rounds[idx].createdAt;
+            state.rounds[idx] = record;
+          }
+          showToast('ラウンドを更新しました');
+        } else {
+          state.rounds.unshift(record);
+          showToast('ラウンドを保存しました');
+        }
+
+        saveRoundsToStorage();
+        state.expandedRoundIds.add(record.id);
+        resetForm();
+        renderHistoryStats(state.rounds);
+        switchTab('history');
+      }
+
+      function startEditRound(id) {
+        const r = state.rounds.find(item => item.id === id);
+        if (!r) return;
+        state.editingRoundId = r.id;
+        state.form = {
+          date: r.date,
+          courseName: r.courseName,
+          memo: r.memo || '',
+          holeCount: r.holeCount,
+          parPreset: 'custom',
+          holes: r.holes.map(h => ({ ...h }))
+        };
+        renderFormHeader();
+        renderHoleRows();
+        renderLiveSummary();
+        switchTab('record');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function openDeleteModal(id) {
+        const r = state.rounds.find(item => item.id === id);
+        if (!r) return;
+        state.pendingDeleteId = id;
+        document.getElementById('modal-title').textContent = `「${r.courseName}」を削除しますか？`;
+        document.getElementById('modal-desc').textContent = `${r.date}（${r.holeCount}H）のスコア記録を削除します。この操作は取り消せません。`;
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      }
+
+      function confirmDelete() {
+        if (!state.pendingDeleteId) return;
+        state.rounds = state.rounds.filter(r => r.id !== state.pendingDeleteId);
+        state.expandedRoundIds.delete(state.pendingDeleteId);
+        state.pendingDeleteId = null;
+        saveRoundsToStorage();
+        document.getElementById('confirm-modal').classList.add('hidden');
+        renderHistoryList();
+        showToast('ラウンドを削除しました');
+      }
+
+      function loadSampleData() {
+        const samples = [
+          {
+            id: generateId(),
+            date: '2026-10-18',
+            courseName: '多摩川ショートコース',
+            memo: '初ショートコース・晴れ',
+            holeCount: 9,
+            createdAt: Date.now() - 400000,
+            holes: [
+              { hole: 1, par: 3, score: 5, putts: 2 },
+              { hole: 2, par: 3, score: 4, putts: 2 },
+              { hole: 3, par: 3, score: 6, putts: 3 },
+              { hole: 4, par: 3, score: 4, putts: 2 },
+              { hole: 5, par: 3, score: 5, putts: 2 },
+              { hole: 6, par: 3, score: 3, putts: 1 },
+              { hole: 7, par: 3, score: 5, putts: 2 },
+              { hole: 8, par: 3, score: 4, putts: 2 },
+              { hole: 9, par: 3, score: 5, putts: 2 }
+            ]
+          },
+          {
+            id: generateId(),
+            date: '2026-11-08',
+            courseName: '湘南シーサイド12Hショート',
+            memo: '12ホールPar36・風やや強め',
+            holeCount: 12,
+            createdAt: Date.now() - 300000,
+            holes: [
+              { hole: 1, par: 3, score: 4, putts: 2 },
+              { hole: 2, par: 3, score: 3, putts: 2 },
+              { hole: 3, par: 3, score: 5, putts: 2 },
+              { hole: 4, par: 3, score: 4, putts: 2 },
+              { hole: 5, par: 3, score: 4, putts: 1 },
+              { hole: 6, par: 3, score: 5, putts: 3 },
+              { hole: 7, par: 3, score: 3, putts: 1 },
+              { hole: 8, par: 3, score: 4, putts: 2 },
+              { hole: 9, par: 3, score: 4, putts: 2 },
+              { hole: 10, par: 3, score: 5, putts: 2 },
+              { hole: 11, par: 3, score: 4, putts: 2 },
+              { hole: 12, par: 3, score: 4, putts: 2 }
+            ]
+          },
+          {
+            id: generateId(),
+            date: '2026-11-29',
+            courseName: '富士見カントリークラブ（ハーフ）',
+            memo: '9Hハーフ回り・Par36',
+            holeCount: 9,
+            createdAt: Date.now() - 200000,
+            holes: [
+              { hole: 1, par: 4, score: 6, putts: 2 },
+              { hole: 2, par: 4, score: 5, putts: 2 },
+              { hole: 3, par: 3, score: 4, putts: 2 },
+              { hole: 4, par: 5, score: 6, putts: 2 },
+              { hole: 5, par: 4, score: 5, putts: 1 },
+              { hole: 6, par: 4, score: 6, putts: 3 },
+              { hole: 7, par: 3, score: 3, putts: 1 },
+              { hole: 8, par: 4, score: 5, putts: 2 },
+              { hole: 9, par: 5, score: 7, putts: 2 }
+            ]
+          },
+          {
+            id: generateId(),
+            date: '2026-12-20',
+            courseName: '相模原グリーンGC',
+            memo: '18H本コース・ベスト更新',
+            holeCount: 18,
+            createdAt: Date.now() - 100000,
+            holes: [
+              { hole: 1, par: 4, score: 5, putts: 2 },
+              { hole: 2, par: 4, score: 5, putts: 2 },
+              { hole: 3, par: 3, score: 4, putts: 2 },
+              { hole: 4, par: 5, score: 6, putts: 2 },
+              { hole: 5, par: 4, score: 4, putts: 1 },
+              { hole: 6, par: 4, score: 6, putts: 2 },
+              { hole: 7, par: 3, score: 3, putts: 2 },
+              { hole: 8, par: 4, score: 5, putts: 2 },
+              { hole: 9, par: 5, score: 6, putts: 2 },
+              { hole: 10, par: 4, score: 5, putts: 2 },
+              { hole: 11, par: 4, score: 5, putts: 2 },
+              { hole: 12, par: 3, score: 4, putts: 2 },
+              { hole: 13, par: 5, score: 6, putts: 2 },
+              { hole: 14, par: 4, score: 5, putts: 2 },
+              { hole: 15, par: 4, score: 4, putts: 1 },
+              { hole: 16, par: 3, score: 3, putts: 2 },
+              { hole: 17, par: 4, score: 6, putts: 2 },
+              { hole: 18, par: 5, score: 6, putts: 2 }
+            ]
+          }
+        ];
+        state.rounds = [...samples, ...state.rounds];
+        saveRoundsToStorage();
+        renderHistoryList();
+        if (state.activeTab === 'analytics') renderAnalytics();
+        showToast('サンプルデータ（4ラウンド）を読み込みました');
+      }
+
+      function exportCSV() {
+        if (state.rounds.length === 0) {
+          showToast('出力するデータがありません');
+          return;
+        }
+        const headers = ['日付', 'コース名', 'ホール数', '実Par', '実スコア', 'Par比', '18H換算スコア', 'Par72換算スコア', 'パット計', 'メモ'];
+        const rows = state.rounds.map(r => {
+          const m = computeRoundMetrics(r.holes);
+          return [
+            r.date,
+            `"${(r.courseName || '').replace(/"/g, '""')}"`,
+            r.holeCount,
+            m.completedPar,
+            m.actualScore ?? '',
+            m.actualDiff ?? '',
+            m.eq18Exact ?? '',
+            m.par72Exact ?? '',
+            m.totalPutts ?? '',
+            `"${(r.memo || '').replace(/"/g, '""')}"`
+          ].join(',');
+        });
+        const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+        downloadFile(csv, `golf_scores_${getTodayISO()}.csv`, 'text/csv;charset=utf-8;');
+        showToast('CSVをダウンロードしました');
+      }
+
+      function exportJSON() {
+        if (state.rounds.length === 0) {
+          showToast('バックアップするデータがありません');
+          return;
+        }
+        const json = JSON.stringify(state.rounds, null, 2);
+        downloadFile(json, `greenlog_backup_${getTodayISO()}.json`, 'application/json');
+        showToast('バックアップ(JSON)を保存しました');
+      }
+
+      function downloadFile(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function importJSON(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            if (!Array.isArray(parsed)) throw new Error('Invalid format');
+            const valid = parsed.filter(r => r && Array.isArray(r.holes) && r.holes.length > 0);
+            if (valid.length === 0) throw new Error('No valid rounds');
+            // Merge by id
+            const existingIds = new Set(state.rounds.map(r => r.id));
+            let added = 0;
+            valid.forEach(r => {
+              if (!existingIds.has(r.id)) {
+                state.rounds.push(r);
+                added++;
+              }
+            });
+            saveRoundsToStorage();
+            renderHistoryList();
+            showToast(`${added}件のラウンドを読み込みました`);
+          } catch (err) {
+            showToast('JSONファイルの読み込みに失敗しました');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // ==================== EVENT LISTENERS ====================
+      function bindEvents() {
+        // Tabs
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        // Form inputs
+        document.getElementById('input-date').addEventListener('change', e => {
+          state.form.date = e.target.value;
+        });
+        document.getElementById('input-course').addEventListener('input', e => {
+          state.form.courseName = e.target.value;
+        });
+        document.getElementById('input-memo').addEventListener('input', e => {
+          state.form.memo = e.target.value;
+        });
+
+        // Hole count presets
+        document.querySelectorAll('.hole-preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => setHoleCount(Number(btn.dataset.holes)));
+        });
+        document.getElementById('input-custom-holes').addEventListener('change', e => {
+          setHoleCount(Number(e.target.value));
+        });
+
+        // Par presets
+        document.querySelectorAll('.par-preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => applyParPreset(btn.dataset.parPreset));
+        });
+
+        // Fill unentered holes with Par
+        document.getElementById('btn-fill-par').addEventListener('click', () => {
+          let filled = 0;
+          state.form.holes.forEach(h => {
+            if (h.score === null) {
+              h.score = h.par;
+              filled++;
+            }
+          });
+          renderHoleRows();
+          renderLiveSummary();
+          showToast(filled > 0 ? `${filled}ホールをParで埋めました` : 'すべてのホールが入力済みです');
+        });
+
+        // Hole rows delegation
+        document.getElementById('hole-rows-container').addEventListener('click', e => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const idx = Number(btn.dataset.idx);
+          const hole = state.form.holes[idx];
+          if (!hole) return;
+
+          const action = btn.dataset.action;
+          if (action === 'set-par') {
+            hole.par = Number(btn.dataset.par);
+          } else if (action === 'tap-score') {
+            if (hole.score === null) hole.score = hole.par;
+          } else if (action === 'inc-score') {
+            hole.score = hole.score === null ? hole.par : Math.min(20, hole.score + 1);
+          } else if (action === 'dec-score') {
+            hole.score = hole.score === null ? hole.par : Math.max(1, hole.score - 1);
+          } else if (action === 'inc-putts') {
+            hole.putts = Math.min(10, (hole.putts || 0) + 1);
+          } else if (action === 'dec-putts') {
+            hole.putts = Math.max(0, (hole.putts || 0) - 1);
+          }
+
+          renderHoleRows();
+          renderLiveSummary();
+        });
+
+        // Form action buttons
+        document.getElementById('btn-reset-form').addEventListener('click', () => {
+          resetForm();
+          showToast('入力内容をリセットしました');
+        });
+        document.getElementById('btn-cancel-edit').addEventListener('click', () => {
+          resetForm();
+          showToast('編集をキャンセルしました');
+        });
+        document.getElementById('btn-save-round').addEventListener('click', saveCurrentRound);
+
+        // History filters
+        document.querySelectorAll('.history-filter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.historyFilter = btn.dataset.filter;
+            document.querySelectorAll('.history-filter-btn').forEach(b => {
+              const active = b.dataset.filter === state.historyFilter;
+              b.className = active
+                ? 'history-filter-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm'
+                : 'history-filter-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900';
+            });
+            renderHistoryList();
+          });
+        });
+
+        document.getElementById('history-search').addEventListener('input', e => {
+          state.historySearch = e.target.value;
+          renderHistoryList();
+        });
+
+        // History list delegation
+        document.getElementById('history-list').addEventListener('click', e => {
+          const actionEl = e.target.closest('[data-action]');
+          if (!actionEl) return;
+          const action = actionEl.dataset.action;
+          const id = actionEl.dataset.id;
+
+          if (action === 'toggle-expand') {
+            if (state.expandedRoundIds.has(id)) state.expandedRoundIds.delete(id);
+            else state.expandedRoundIds.add(id);
+            renderHistoryList();
+          } else if (action === 'edit-round') {
+            startEditRound(id);
+          } else if (action === 'delete-round') {
+            openDeleteModal(id);
+          } else if (action === 'goto-record') {
+            switchTab('record');
+          } else if (action === 'load-sample') {
+            loadSampleData();
+          }
+        });
+
+        // Export / Import
+        document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+        document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+        document.getElementById('input-import-json').addEventListener('change', e => {
+          importJSON(e.target.files[0]);
+          e.target.value = '';
+        });
+
+        // Analytics buttons
+        document.querySelectorAll('.chart-mode-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.chartMode = btn.dataset.chartMode;
+            renderAnalytics();
+          });
+        });
+        document.getElementById('btn-analytics-goto-record').addEventListener('click', () => switchTab('record'));
+        document.getElementById('btn-analytics-load-sample').addEventListener('click', loadSampleData);
+
+        // Modal
+        document.getElementById('modal-cancel').addEventListener('click', () => {
+          state.pendingDeleteId = null;
+          document.getElementById('confirm-modal').classList.add('hidden');
+        });
+        document.getElementById('modal-confirm').addEventListener('click', confirmDelete);
+        document.getElementById('confirm-modal').addEventListener('click', e => {
+          if (e.target.id === 'confirm-modal') {
+            state.pendingDeleteId = null;
+            document.getElementById('confirm-modal').classList.add('hidden');
+          }
+        });
+      }
+
+      // ==================== INIT ====================
+      function init() {
+        state.rounds = loadRoundsFromStorage();
+        state.form.holes = buildHolesArray(state.form.holeCount, state.form.parPreset, null);
+        bindEvents();
+        renderFormHeader();
+        renderHoleRows();
+        renderLiveSummary();
+        renderHistoryStats(state.rounds);
+        lucide.createIcons();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
